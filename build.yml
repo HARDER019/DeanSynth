@@ -1,0 +1,13 @@
+name: Build Windows VST3
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -G "Visual Studio 17 2022"
+      - run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeanSynth-VST3
+          path: build/DeanSynth_artefacts/Release/VST3/
