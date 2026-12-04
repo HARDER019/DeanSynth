@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include <cmath>
 #include <algorithm>
 
@@ -43,14 +44,14 @@ const std::vector<PresetDef>& presets()
             {"wave1",0.f},{"wave2",0.3f},{"detune",14.f},{"sub",0.2f},
             {"cutoff",3200.f},{"res",0.45f},{"fenv",0.35f},{"fdecay",0.6f},{"drive",0.7f},
             {"attack",0.005f},{"decay",0.5f},{"sustain",0.85f},{"release",0.5f},
-            {"glide",0.12f},{"mono",1.f},{"lfoRate",5.5f},{"vibrato",0.15f},
+            {"glide",0.12f},{"mono",1.f},{"lfoRate",5.5f},{"vibrato",0.1f},
             {"chorus",0.25f},{"delayTime",0.375f},{"delayMix",0.3f},{"reverb",0.35f},{"revSize",0.8f} } },
 
         { "Cosmic Glide", {
             {"wave1",0.f},{"wave2",0.5f},{"detune",18.f},{"sub",0.15f},
             {"cutoff",1800.f},{"res",0.35f},{"fenv",0.3f},{"fdecay",1.0f},{"drive",0.45f},
             {"attack",0.02f},{"decay",0.8f},{"sustain",0.8f},{"release",1.2f},
-            {"glide",0.35f},{"mono",1.f},{"lfoRate",4.8f},{"vibrato",0.25f},
+            {"glide",0.35f},{"mono",1.f},{"lfoRate",4.8f},{"vibrato",0.15f},
             {"chorus",0.4f},{"delayTime",0.45f},{"delayMix",0.35f},{"reverb",0.5f},{"revSize",0.9f} } },
 
         { "Texas Sunrise Pad", {
@@ -121,7 +122,7 @@ AudioProcessorValueTreeState::ParameterLayout DeanSynthAudioProcessor::createLay
     addF ("wave1", "Osc1 Saw>Square", 0.f, 1.f, 0.f);
     addF ("wave2", "Osc2 Saw>Square", 0.f, 1.f, 0.f);
     addF ("detune", "Osc2 Detune (cents)", -50.f, 50.f, 12.f);
-    addF ("osc2oct", "Osc2 Octave", -2.f, 2.f, 0.f, 1.f, 1.f);
+    addF ("osc2semi", "Osc2 Semitones", -24.f, 24.f, 0.f, 1.f, 1.f);
     addF ("sub", "Sub Level", 0.f, 1.f, 0.3f);
     addF ("cutoff", "Cutoff", 20.f, 18000.f, 2500.f, 0.3f);
     addF ("res", "Resonance", 0.f, 1.f, 0.3f);
@@ -134,15 +135,32 @@ AudioProcessorValueTreeState::ParameterLayout DeanSynthAudioProcessor::createLay
     addF ("release", "Release", 0.01f, 8.f, 0.3f, 0.4f);
     addF ("glide", "Glide (s)", 0.f, 2.f, 0.f, 0.5f);
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "mono", 1 }, "Mono / Legato", false));
-    addF ("lfoRate", "LFO Rate", 0.1f, 12.f, 5.f, 0.5f);
-    addF ("vibrato", "LFO > Pitch", 0.f, 1.f, 0.f);
-    addF ("lfoCut", "LFO > Cutoff", 0.f, 1.f, 0.f);
+    const StringArray shapes { "Sine", "Triangle", "Saw", "Square", "S&H" };
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "lfoShape", 1 }, "LFO1 Shape", shapes, 0));
+    addF ("lfoRate", "LFO1 Rate", 0.05f, 30.f, 5.f, 0.4f);
+    addF ("vibrato", "LFO1 > Pitch", 0.f, 1.f, 0.f);
+    addF ("lfoCut", "LFO1 > Cutoff", 0.f, 1.f, 0.f);
+    addF ("lfoAmp", "LFO1 > Volume", 0.f, 1.f, 0.f);
+    addF ("lfoWave", "LFO1 > Timbre", 0.f, 1.f, 0.f);
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "lfo2Shape", 1 }, "LFO2 Shape", shapes, 1));
+    addF ("lfo2Rate", "LFO2 Rate", 0.05f, 30.f, 2.f, 0.4f);
+    addF ("lfo2Pitch", "LFO2 > Pitch", 0.f, 1.f, 0.f);
+    addF ("lfo2Cut", "LFO2 > Cutoff", 0.f, 1.f, 0.f);
+    addF ("lfo2Amp", "LFO2 > Volume", 0.f, 1.f, 0.f);
+    addF ("lfo2Wave", "LFO2 > Timbre", 0.f, 1.f, 0.f);
     addF ("chorus", "Chorus", 0.f, 1.f, 0.3f);
     addF ("delayTime", "Delay Time (s)", 0.05f, 1.f, 0.375f);
     addF ("delayMix", "Delay Mix", 0.f, 1.f, 0.2f);
     addF ("reverb", "Reverb Mix", 0.f, 1.f, 0.3f);
     addF ("revSize", "Reverb Size", 0.f, 1.f, 0.7f);
     addF ("master", "Master", 0.f, 1.f, 0.7f);
+    addF ("eqLowFreq", "EQ Low Freq", 40.f, 400.f, 120.f, 0.5f);
+    addF ("eqLowGain", "EQ Low Gain", -15.f, 15.f, 0.f);
+    addF ("eqMidFreq", "EQ Mid Freq", 200.f, 8000.f, 1000.f, 0.4f);
+    addF ("eqMidGain", "EQ Mid Gain", -15.f, 15.f, 0.f);
+    addF ("eqMidQ", "EQ Mid Q", 0.3f, 4.f, 0.8f, 0.6f);
+    addF ("eqHighFreq", "EQ High Freq", 2000.f, 16000.f, 6000.f, 0.5f);
+    addF ("eqHighGain", "EQ High Gain", -15.f, 15.f, 0.f);
     return layout;
 }
 
@@ -179,13 +197,16 @@ void DeanSynthAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBl
     chorus.setCentreDelay (7.f);
     chorus.setFeedback (0.f);
     reverb.reset();
+    for (auto& band : eq) for (auto& f : band) f.reset();
+    lfoPhase = lfo2Phase = 0.0;
+    lfoHeld1 = lfoHeld2 = 0.f;
 }
 
 void DeanSynthAudioProcessor::readParams()
 {
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
     p.wave1 = get ("wave1");   p.wave2 = get ("wave2");   p.detune = get ("detune");
-    p.osc2oct = get ("osc2oct"); p.sub = get ("sub");
+    p.osc2semi = get ("osc2semi"); p.sub = get ("sub");
     p.cutoff = get ("cutoff"); p.res = get ("res");       p.fenv = get ("fenv");
     p.fdecay = get ("fdecay"); p.drive = get ("drive");
     p.attack = get ("attack"); p.decay = get ("decay");   p.sustain = get ("sustain");
@@ -193,6 +214,13 @@ void DeanSynthAudioProcessor::readParams()
     p.lfoRate = get ("lfoRate"); p.vibrato = get ("vibrato"); p.lfoCut = get ("lfoCut");
     p.chorus = get ("chorus"); p.delayTime = get ("delayTime"); p.delayMix = get ("delayMix");
     p.reverb = get ("reverb"); p.revSize = get ("revSize");   p.master = get ("master");
+    p.lfoShape = roundToInt (get ("lfoShape")); p.lfo2Shape = roundToInt (get ("lfo2Shape"));
+    p.lfoAmp = get ("lfoAmp");   p.lfoWave = get ("lfoWave");
+    p.lfo2Rate = get ("lfo2Rate"); p.lfo2Pitch = get ("lfo2Pitch"); p.lfo2Cut = get ("lfo2Cut");
+    p.lfo2Amp = get ("lfo2Amp"); p.lfo2Wave = get ("lfo2Wave");
+    p.eqLowFreq = get ("eqLowFreq");   p.eqLowGain = get ("eqLowGain");
+    p.eqMidFreq = get ("eqMidFreq");   p.eqMidGain = get ("eqMidGain");   p.eqMidQ = get ("eqMidQ");
+    p.eqHighFreq = get ("eqHighFreq"); p.eqHighGain = get ("eqHighGain");
 
     for (auto& v : voices)
     {
@@ -295,19 +323,56 @@ void DeanSynthAudioProcessor::handleMidi (const MidiMessage& m)
 }
 
 //==============================================================================
+namespace
+{
+float lfoWaveValue (int shape, double ph, float held)
+{
+    switch (shape)
+    {
+        case 0:  return std::sin (twoPi * (float) ph);
+        case 1:  return (float) (2.0 * std::abs (2.0 * ph - 1.0) - 1.0);
+        case 2:  return (float) (2.0 * ph - 1.0);
+        case 3:  return ph < 0.5 ? 1.f : -1.f;
+        default: return held;
+    }
+}
+
+void advanceLfo (double& ph, double inc, float& held, uint32_t& rng)
+{
+    ph += inc;
+    if (ph >= 1.0)
+    {
+        ph -= 1.0;
+        rng = rng * 1664525u + 1013904223u;
+        held = (float) (rng >> 8) / 8388608.f - 1.f;
+    }
+}
+} // namespace
+
 void DeanSynthAudioProcessor::render (float* L, float* R, int start, int num)
 {
     const float srf = (float) sr;
     const float glideCoef = p.glide > 0.001f ? 1.f - std::exp (-1.f / (p.glide * srf * 0.25f)) : 1.f;
-    const double lfoInc = p.lfoRate / sr;
+    const double lfoInc1 = p.lfoRate / sr, lfoInc2 = p.lfo2Rate / sr;
     const float driveGain = 1.f + p.drive * 8.f;
     const float driveTrim = 0.5f / (1.f + p.drive * 0.6f);
+    const double osc2Mul = std::exp2 (p.osc2semi / 12.0 + p.detune / 1200.0);
+    const float depth1 = p.vibrato * p.vibrato * 12.f;      // semitones
+    const float depth2 = p.lfo2Pitch * p.lfo2Pitch * 12.f;
 
     for (int i = 0; i < num; ++i)
     {
-        const float lfo = std::sin (twoPi * (float) lfoPhase);
-        lfoPhase += lfoInc;
-        if (lfoPhase >= 1.0) lfoPhase -= 1.0;
+        const float l1 = lfoWaveValue (p.lfoShape, lfoPhase, lfoHeld1);
+        const float l2 = lfoWaveValue (p.lfo2Shape, lfo2Phase, lfoHeld2);
+        advanceLfo (lfoPhase, lfoInc1, lfoHeld1, rngState);
+        advanceLfo (lfo2Phase, lfoInc2, lfoHeld2, rngState);
+
+        const double pitchMul = std::exp2 ((l1 * depth1 + l2 * depth2) / 12.0);
+        const float cutOct = (l1 * p.lfoCut + l2 * p.lfo2Cut) * 2.f;
+        const float ampMod = (1.f - p.lfoAmp * (0.5f + 0.5f * l1)) * (1.f - p.lfo2Amp * (0.5f + 0.5f * l2));
+        const float shapeMod = (l1 * p.lfoWave + l2 * p.lfo2Wave) * 0.5f;
+        const float w1 = jlimit (0.f, 1.f, p.wave1 + shapeMod);
+        const float w2 = jlimit (0.f, 1.f, p.wave2 + shapeMod);
 
         float mix = 0.f;
         for (auto& v : voices)
@@ -315,12 +380,12 @@ void DeanSynthAudioProcessor::render (float* L, float* R, int start, int num)
             if (! v.active) continue;
 
             v.freq += (v.target - v.freq) * glideCoef;
-            const double f = v.freq * std::exp2 (lfo * p.vibrato * 0.7 / 12.0);
+            const double f = v.freq * pitchMul;
             const double dt1 = f / sr;
-            const double dt2 = f * std::exp2 (p.osc2oct + p.detune / 1200.0) / sr;
+            const double dt2 = f * osc2Mul / sr;
 
-            const float o1 = osc (v.p1, dt1, p.wave1);
-            const float o2 = osc (v.p2, dt2, p.wave2);
+            const float o1 = osc (v.p1, dt1, w1);
+            const float o2 = osc (v.p2, dt2, w2);
             const float sub = std::sin (twoPi * (float) v.p3);
             v.p3 += dt1 * 0.5;
             if (v.p3 >= 1.0) v.p3 -= 1.0;
@@ -329,7 +394,7 @@ void DeanSynthAudioProcessor::render (float* L, float* R, int start, int num)
 
             const float fe = v.fenv.getNextSample();
             const float ae = v.env.getNextSample();
-            const float fc = p.cutoff * std::exp2 (p.fenv * fe * 5.f + lfo * p.lfoCut * 2.f);
+            const float fc = p.cutoff * std::exp2 (p.fenv * fe * 5.f + cutOct);
 
             float y = v.lad.process (src, fc, p.res * 4.f, srf);
             y = std::tanh (y * driveGain) * driveTrim * 2.f;
@@ -337,7 +402,7 @@ void DeanSynthAudioProcessor::render (float* L, float* R, int start, int num)
             mix += y * ae * v.vel;
             if (! v.env.isActive()) v.active = false;
         }
-        L[start + i] = R[start + i] = mix * p.master;
+        L[start + i] = R[start + i] = mix * ampMod * p.master;
     }
 }
 
@@ -398,6 +463,21 @@ void DeanSynthAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuff
         reverb.setParameters (rp);
         reverb.processStereo (L, R, n);
     }
+
+    // 3-band EQ
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            eq[0][ch].set (Biquad::LowShelf,  sr, p.eqLowFreq,  p.eqLowGain,  0.7);
+            eq[1][ch].set (Biquad::Peak,      sr, p.eqMidFreq,  p.eqMidGain,  p.eqMidQ);
+            eq[2][ch].set (Biquad::HighShelf, sr, p.eqHighFreq, p.eqHighGain, 0.7);
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            L[i] = eq[2][0].process (eq[1][0].process (eq[0][0].process (L[i])));
+            R[i] = eq[2][1].process (eq[1][1].process (eq[0][1].process (R[i])));
+        }
+    }
 }
 
 //==============================================================================
@@ -434,5 +514,7 @@ void DeanSynthAudioProcessor::setStateInformation (const void* data, int size)
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (ValueTree::fromXml (*xml));
 }
+
+AudioProcessorEditor* DeanSynthAudioProcessor::createEditor() { return new DeanSynthAudioProcessorEditor (*this); }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new DeanSynthAudioProcessor(); }
