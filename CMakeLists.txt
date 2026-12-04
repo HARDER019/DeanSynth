@@ -20,7 +20,10 @@ juce_add_plugin(DeanSynth
 
 target_sources(DeanSynth PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginProcessor.h)
+    Source/PluginProcessor.h
+    Source/PluginEditor.cpp
+    Source/PluginEditor.h
+    Source/Eq.h)
 
 target_compile_definitions(DeanSynth PUBLIC
     JUCE_WEB_BROWSER=0
