@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_dsp/juce_dsp.h>
+#include "Eq.h"
 #include <array>
 #include <vector>
 
@@ -15,7 +16,7 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
-    juce::AudioProcessorEditor* createEditor() override { return new juce::GenericAudioProcessorEditor (*this); }
+    juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "DeanSynth"; }
@@ -58,10 +59,14 @@ private:
 
     struct Params
     {
-        float wave1, wave2, detune, osc2oct, sub;
+        float wave1, wave2, detune, osc2semi, sub;
         float cutoff, res, fenv, fdecay, drive;
         float attack, decay, sustain, release;
-        float glide, lfoRate, vibrato, lfoCut;
+        float glide;
+        int   lfoShape, lfo2Shape;
+        float lfoRate, vibrato, lfoCut, lfoAmp, lfoWave;
+        float lfo2Rate, lfo2Pitch, lfo2Cut, lfo2Amp, lfo2Wave;
+        float eqLowFreq, eqLowGain, eqMidFreq, eqMidGain, eqMidQ, eqHighFreq, eqHighGain;
         float chorus, delayTime, delayMix, reverb, revSize, master;
         bool mono;
     } p {};
@@ -76,7 +81,10 @@ private:
 
     std::array<Voice, 8> voices;
     std::vector<int> noteStack;
-    double lastFreq = 0.0, sr = 44100.0, lfoPhase = 0.0;
+    double lastFreq = 0.0, sr = 44100.0, lfoPhase = 0.0, lfo2Phase = 0.0;
+    float lfoHeld1 = 0.f, lfoHeld2 = 0.f;
+    uint32_t rngState = 12345u;
+    Biquad eq[3][2];
     uint32_t counter = 0;
 
     std::vector<float> delayL, delayR;
